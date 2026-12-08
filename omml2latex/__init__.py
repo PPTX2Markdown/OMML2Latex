@@ -2,7 +2,7 @@
 
 from ._parser import convert_omml
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 __all__ = [
     "convert_omml",
     "main",
