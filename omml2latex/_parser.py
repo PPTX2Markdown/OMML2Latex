@@ -990,7 +990,11 @@ def parse_m_CT_F(node):
         # \binom은 괄호를 추가하므로 잘못됨 — Stirling 수 등 비이항계수 표현에서 틀린 출력.
         # \genfrac{}{}{0pt}{}가 올바른 KaTeX 대응: 괄호 없이 num/den을 세로 배치.
         return f"\\genfrac{{}}{{}}{{0pt}}{{}}{{{num}}}{{{den}}}"
-    # skw(빗금), lin(인라인 a/b), bar(기본 수평선) → 모두 \frac으로 처리
+    if ftype == 'lin':
+        # lin: 한 줄 분수 a/b (ECMA-376 §22.1.2.36). 작성자가 빗금으로 쓴 분수를
+        # \frac으로 바꾸면 지수 안 e^{-E_a/(RT)}처럼 작은 세로 분수가 되어 원본과 모양이 달라진다.
+        return f"{{{num}}}/{{{den}}}"
+    # skw(기울어진 분수), bar(기본 수평선) → \frac으로 처리
     return f"\\frac{{{num}}}{{{den}}}"
 
 def parse_m_CT_Rad(node):
@@ -1007,8 +1011,15 @@ def parse_m_CT_Rad(node):
 def parse_m_CT_SSup(node):
     # [IGNORE: sSupPr] 위첨자 메타데이터 무시 (위치는 LaTeX 자동 배치 엔진에 위임)
     sSupPr = parse_m_CT_SSupPr(_get_child(node, 'sSupPr'))
-    e = parse_m_CT_OMathArg(_get_child(node, 'e'))
     sup = parse_m_CT_OMathArg(_get_child(node, 'sup'))
+    # 밑이 함수 하나(sin θ)뿐이면 위첨자를 함수 이름에 붙인다: \sin^{2} {\theta}.
+    # {\sin \theta}^{2}로 두면 "sin θ²"로 렌더링되어 sin(θ²)로 읽힐 수 있다.
+    func = _only_func(_get_child(node, 'e'))
+    if func is not None:
+        head, arg = _func_parts(func)
+        if head is not None:
+            return f"{head}^{{{sup}}} {{{arg}}}"
+    e = parse_m_CT_OMathArg(_get_child(node, 'e'))
     return f"{{{e}}}^{{{sup}}}"
 
 def parse_m_CT_SSub(node):
@@ -1178,6 +1189,31 @@ def parse_m_CT_EqArr(node):
     args = [parse_m_CT_OMathArg(e) for e in _get_children(node, 'e')]
     body = " \\\\\n".join(args).rstrip('\n')
     return "\\begin{aligned}\n" + body + "\n\\end{aligned}"
+
+_STANDARD_FUNCS = ['sin', 'cos', 'tan', 'csc', 'sec', 'cot', 'sinh', 'cosh', 'tanh', 'coth', 'arcsin', 'arccos', 'arctan', 'lim', 'log', 'ln', 'min', 'max']
+_OPERATORNAME_FUNCS = ['csch', 'sech']
+# 위첨자를 이름에 붙여도 의미가 같은 함수들 (lim/min/max처럼 아래첨자를 받는 연산자는 제외)
+_POWERABLE_FUNCS = [f for f in _STANDARD_FUNCS + _OPERATORNAME_FUNCS if f not in ('lim', 'min', 'max')]
+
+def _only_func(arg_node):
+    """m:e 안의 수식 요소가 m:func 하나뿐이면 그 노드를, 아니면 None을 돌려준다."""
+    if arg_node is None:
+        return None
+    elements = [c for c in arg_node if _get_tag(c) not in ('argPr', 'ctrlPr')]
+    if len(elements) == 1 and _get_tag(elements[0]) == 'func':
+        return elements[0]
+    return None
+
+def _func_parts(node):
+    """m:func를 (LaTeX 함수 이름, 인자)로 나눈다. 위첨자를 붙일 수 없는 이름이면 (None, None)."""
+    fName = parse_m_CT_OMathArg(_get_child(node, 'fName')).strip()
+    clean_fName = fName.replace(' ', '').replace('{', '').replace('}', '')
+    if clean_fName not in _POWERABLE_FUNCS:
+        return None, None
+    e = parse_m_CT_OMathArg(_get_child(node, 'e'))
+    if clean_fName in _OPERATORNAME_FUNCS:
+        return f"\\operatorname{{{clean_fName}}}", e
+    return f"\\{clean_fName}", e
 
 def parse_m_CT_Func(node):
     funcPr = parse_m_CT_FuncPr(_get_child(node, 'funcPr'))
