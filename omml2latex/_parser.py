@@ -1131,7 +1131,13 @@ def parse_m_CT_D(node):
 def parse_m_CT_Acc(node):
     # AccPr의 핵심인 악센트 기호 문자(chr)는 가져오지만, 에디터 단축키 정보(ctrlPr) 등은 무시
     accPr = parse_m_CT_AccPr(_get_child(node, 'accPr'))
-    chr_val = accPr.get('chr', '\u0302') 
+    chr_val = accPr.get('chr', '\u0302')
+    # parse_m_ST_Char turns spacing symbols into commands (→ becomes \rightarrow);
+    # the accent map needs the character itself, so read m:chr directly.
+    pr = _get_child(node, 'accPr')
+    raw = _get_val(_get_child(pr, 'chr')) if pr is not None else None
+    if raw:
+        chr_val = raw
     e = parse_m_CT_OMathArg(_get_child(node, 'e'))
     
     # Combining character → LaTeX accent command (all KaTeX-confirmed unless noted)
@@ -1155,6 +1161,15 @@ def parse_m_CT_Acc(node):
         '\u20DB': '\\dddot',            # ⃛ COMBINING THREE DOTS ABOVE
         '\u20DC': '\\ddddot',           # ⃜ COMBINING FOUR DOTS ABOVE
         '\u20E1': '\\overleftrightarrow', # ⃡ COMBINING LEFT RIGHT ARROW ABOVE
+        # Spacing (non-combining) forms that PowerPoint also writes in m:chr
+        '\u2192': '\\vec',              # → RIGHTWARDS ARROW
+        '\u2190': '\\overleftarrow',    # ← LEFTWARDS ARROW
+        '\u2194': '\\overleftrightarrow', # ↔ LEFT RIGHT ARROW
+        '^': '\\hat',                    # ^ CIRCUMFLEX ACCENT
+        '~': '\\tilde',                  # ~ TILDE
+        '\u00AF': '\\bar',              # ¯ MACRON
+        '\u02D9': '\\dot',              # ˙ DOT ABOVE
+        '\u00A8': '\\ddot',             # ¨ DIAERESIS
     }
     return f"{acc_map.get(chr_val, '\\hat')}{{{e}}}"
 
